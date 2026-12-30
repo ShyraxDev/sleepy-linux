@@ -1,0 +1,28 @@
+name: Build ISO
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  iso:
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:latest
+      options: --privileged
+    steps:
+      - name: Install build tools
+        run: pacman -Syu --noconfirm --needed archiso git jq python
+      - uses: actions/checkout@v4
+      - name: Unpack and build
+        run: |
+          tar -xzf sleepy-linux*.tar.gz
+          cd sleepy-linux
+          ./build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sleepy-linux-iso
+          path: sleepy-linux/out/
+          compression-level: 0
+          retention-days: 7
