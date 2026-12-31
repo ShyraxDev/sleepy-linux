@@ -1,9 +1,13 @@
 name: Build ISO
 on:
   workflow_dispatch:
+    inputs:
+      version:
+        description: Release name for the finished ISO
+        default: v0.2
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   iso:
@@ -13,16 +17,26 @@ jobs:
       options: --privileged
     steps:
       - name: Install build tools
-        run: pacman -Syu --noconfirm --needed archiso git jq python
+        run: pacman -Syu --noconfirm --needed archiso git github-cli grub jq python
       - uses: actions/checkout@v4
       - name: Unpack and build
         run: |
           tar -xzf sleepy-linux*.tar.gz
           cd sleepy-linux
           ./build.sh
-      - uses: actions/upload-artifact@v4
-        with:
-          name: sleepy-linux-iso
-          path: sleepy-linux/out/
-          compression-level: 0
-          retention-days: 7
+      # Saved as a draft, so only the repo owner sees it until it is published
+      - name: Save as a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          state="$(gh release view "$VERSION" --json isDraft -q .isDraft 2>/dev/null || echo none)"
+          if [ "$state" = false ]; then
+            echo "$VERSION is already published. Run again with a new version."
+            exit 1
+          elif [ "$state" = true ]; then
+            gh release delete "$VERSION" --yes
+          fi
+          gh release create "$VERSION" sleepy-linux/out/*.iso sleepy-linux/out/SHA256SUMS \
+            --draft --prerelease --target "$GITHUB_SHA" --title "Sleepy Linux ${VERSION#v}" --notes "Test build"
